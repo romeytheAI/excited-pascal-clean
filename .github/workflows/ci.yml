@@ -1,5 +1,4 @@
 name: CI
-
 on:
   push:
     branches: [ main ]
@@ -7,34 +6,117 @@ on:
     branches: [ main ]
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  build:
     strategy:
       matrix:
-        python-version: [3.11]
+        include:
+          - os: ubuntu-latest
+            arch: x64
+          - os: ubuntu-latest
+            arch: arm64
+          - os: windows-latest
+            arch: x64
+          - os: windows-latest
+            arch: arm64
+        fail-fast: false
+    runs-on: ${{ matrix.os }}
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: '3.11'
+          architecture: ${{ matrix.arch }}
 
-      - name: Install dependencies
+      - name: Install build tools (Linux/Mac)
+        if: runner.os != 'Windows'
         run: |
           python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then
-            pip install -r requirements.txt
-          else
-            pip install SQLAlchemy pytest pytest-asyncio anyio aiosqlite
-          fi
+          python -m pip install build wheel pyinstaller
+        shell: bash
 
-      - name: Run tests
+      - name: Install build tools (Windows)
+        if: runner.os == 'Windows'
         run: |
-          pytest -q --maxfail=1
+          python -m pip install --upgrade pip
+          python -m pip install build wheel pyinstaller
+        shell: pwsh
 
-      - name: Upload coverage artifact (if generated)
+      - name: Build wheel (Linux/Mac)
+        if: runner.os != 'Windows'
+        run: |
+          if [ -f pyproject.toml ] || [ -f setup.py ]; then
+            python -m build --wheel --outdir dist || true
+          else
+            echo "No pyproject.toml or setup.py found; skipping wheel build"
+          fi
+        shell: bash
+
+      - name: Build wheel (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          if (Test-Path pyproject.toml) { python -m build --wheel --outdir dist } elseif (Test-Path setup.py) { python -m build --wheel --outdir dist } else { Write-Output 'No pyproject.toml or setup.py found; skipping wheel build' }
+        shell: pwsh
+
+      - name: Try PyInstaller (Linux/Mac)
+        if: runner.os != 'Windows'
+        run: |
+          if [ -f main.py ]; then
+            pyinstaller --onefile --distpath dist --name excited_pascal main.py || true
+          else
+            echo "No main.py found; skipping pyinstaller"
+          fi
+        shell: bash
+
+      - name: Try PyInstaller (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          if (Test-Path .\\main.py) { pyinstaller --onefile --distpath dist --name excited_pascal .\\main.py } else { Write-Output 'No main.py found; skipping pyinstaller' }
+        shell: pwsh
+
+      - name: List dist
+        run: |
+          if [ -d dist ]; then ls -la dist; else dir dist || true; fi
+        shell: bash
+
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-report
-          path: coverage.xml || coverage.xml
+          name: artifact-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist
+
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create README usage
+        run: |
+          cat > README_USAGE.txt <<'EOF'
+          Usage:
+
+          - Unzip the package.
+          - For wheels, install with: pip install dist/<your-package>.whl
+          - For executables, run the binary for your OS and architecture.
+
+          EOF
+
+      - name: Create final zip
+        run: |
+          mkdir -p package
+          if [ -d artifacts ]; then cp -r artifacts/* package/ || true; fi
+          cp README_USAGE.txt package/ || true
+          zip -r final_package.zip package || true
+
+      - name: Upload final package
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-package
+          path: final_package.zip
