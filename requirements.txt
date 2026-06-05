@@ -1,0 +1,25 @@
+# Web Scraping & Async Networking
+playwright>=1.52.0
+playwright-stealth==1.0.6
+aiohttp==3.9.5
+beautifulsoup4==4.12.3
+
+# Captcha Solving
+2captcha-python==1.2.0
+
+# PDF Parsing & OCR
+pdfplumber==0.11.0
+
+# Database & ORM
+SQLAlchemy==2.0.30
+alembic==1.13.1
+python-dotenv==1.0.1
+
+# Web Dashboard
+streamlit>=1.35.0
+
+# Utilities
+requests==2.31.0
+pytest==8.2.0
+pytest-cov==5.0.0
+pytest-asyncio==0.23.6

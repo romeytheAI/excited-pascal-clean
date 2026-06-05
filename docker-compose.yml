@@ -1,0 +1,13 @@
+version: '3.8'
+
+services:
+  crm_dashboard:
+    build: .
+    container_name: ohio_dps_crm
+    environment:
+      - DATABASE_URL=sqlite:////app/db_data/leads_crm.db
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./db_data:/app/db_data
+    restart: unless-stopped
