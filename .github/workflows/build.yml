@@ -1,0 +1,281 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      architectures:
+        description: 'Architectures to build (comma-separated: x64,x86,arm64)'
+        required: false
+        default: 'x64,x86,arm64'
+      platforms:
+        description: 'Platforms to build (comma-separated: windows,linux)'
+        required: false
+        default: 'windows,linux'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows builds
+          - platform: windows
+            runner: windows-latest
+            arch: x64
+            script: scripts\build-windows.ps1
+            build_args: -Architecture x64
+            artifact_name: dashboard-x64.exe
+            
+          - platform: windows
+            runner: windows-latest
+            arch: x86
+            script: scripts\build-windows.ps1
+            build_args: -Architecture x86
+            artifact_name: dashboard-x86.exe
+            
+          - platform: windows
+            runner: windows-latest
+            arch: arm64
+            script: scripts\build-windows.ps1
+            build_args: -Architecture arm64
+            artifact_name: dashboard-arm64.exe
+            
+          # Linux builds (x86_64 - runs on ubuntu-latest which is x86_64)
+          - platform: linux
+            runner: ubuntu-latest
+            arch: x86_64
+            script: scripts/build-linux.sh
+            build_args: x86_64
+            artifact_name: dashboard-x86_64
+            
+          # Linux ARM64 build (cross-compile, runs on ubuntu-latest with ARM emulation)
+          - platform: linux
+            runner: ubuntu-latest
+            arch: arm64
+            script: scripts/build-linux.sh
+            build_args: arm64
+            artifact_name: dashboard-arm64
+            
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Setup QEMU (for ARM64 cross-compile)
+        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Install Linux build dependencies (x86_64)
+        if: matrix.platform == 'linux' && matrix.arch == 'x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            libssl-dev \
+            libffi-dev \
+            python3.11-dev
+
+      - name: Install Linux build dependencies (ARM64)
+        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            crossbuild-essential-arm64 \
+            libssl-dev:arm64 \
+            libffi-dev:arm64 \
+            python3.11-dev:arm64
+
+      - name: Create virtual environment
+        run: |
+          python -m venv .venv
+
+      - name: Activate venv and install dependencies (PowerShell)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          .\.venv\Scripts\Activate.ps1
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install -r requirements.txt
+
+      - name: Activate venv and install dependencies (Bash)
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          source .venv/bin/activate
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install -r requirements.txt
+
+      - name: Build ${{ matrix.platform }}-${{ matrix.arch }} (PowerShell)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          .\.venv\Scripts\Activate.ps1
+          & ${{ matrix.script }} ${{ matrix.build_args }}
+
+      - name: Build ${{ matrix.platform }}-${{ matrix.arch }} (Bash)
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          source .venv/bin/activate
+          chmod +x ${{ matrix.script }}
+          bash ${{ matrix.script }} ${{ matrix.build_args }}
+
+      - name: Verify build output
+        shell: bash
+        run: |
+          if [ -f "dist/${{ matrix.artifact_name }}" ]; then
+            echo "✓ Build artifact found"
+            ls -lh "dist/${{ matrix.artifact_name }}"
+            file "dist/${{ matrix.artifact_name }}" || true
+          else
+            echo "✗ Build artifact NOT found at dist/${{ matrix.artifact_name }}"
+            ls -la dist/
+            exit 1
+          fi
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: build-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/${{ matrix.artifact_name }}
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Generate build info
+        if: success()
+        shell: bash
+        run: |
+          {
+            echo "# Build Info - ${{ matrix.platform }}-${{ matrix.arch }}"
+            echo ""
+            echo "**Build Details:**"
+            echo "- Platform: ${{ matrix.platform }}"
+            echo "- Architecture: ${{ matrix.arch }}"
+            echo "- Runner: ${{ matrix.runner }}"
+            echo "- Artifact: ${{ matrix.artifact_name }}"
+            echo "- Workflow Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "- Commit: ${{ github.sha }}"
+            echo ""
+            echo "**Artifact Details:**"
+            ls -lh dist/${{ matrix.artifact_name }} || echo "Not found"
+          } >> $GITHUB_STEP_SUMMARY
+
+  test-builds:
+    name: Test builds
+    runs-on: ubuntu-latest
+    needs: build
+    if: success()
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloads/
+
+      - name: List downloaded artifacts
+        shell: bash
+        run: |
+          echo "Downloaded artifacts:"
+          find downloads/ -type f -ls
+
+      - name: Verify artifacts integrity
+        shell: bash
+        run: |
+          echo "Verifying artifact integrity..."
+          find downloads/ -type f | while read artifact; do
+            echo "Checking: $artifact"
+            file "$artifact"
+            if [[ "$artifact" == *.exe ]]; then
+              echo "  Windows binary - size: $(du -h "$artifact" | cut -f1)"
+            else
+              echo "  Unix binary - size: $(du -h "$artifact" | cut -f1)"
+            fi
+          done
+
+  create-release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts/
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: release-artifacts/**/*
+          draft: false
+          prerelease: false
+          body: |
+            # Release ${{ github.ref_name }}
+            
+            Cross-platform builds for Ohio DPS CRM Dashboard.
+            
+            ## Artifacts
+            - **Windows x64**: dashboard-x64.exe
+            - **Windows x86**: dashboard-x86.exe
+            - **Windows ARM64**: dashboard-arm64.exe
+            - **Linux x86_64**: dashboard-x86_64
+            - **Linux ARM64**: dashboard-arm64
+            
+            See [Build Instructions](https://github.com/${{ github.repository }}/blob/main/BUILD_ORDER.md) for details.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-summary:
+    name: Build Summary
+    runs-on: ubuntu-latest
+    needs: build
+    if: always()
+    steps:
+      - name: Check build status
+        shell: bash
+        run: |
+          if [ "${{ needs.build.result }}" = "success" ]; then
+            echo "✓ All builds completed successfully"
+            echo "## ✓ All Builds Successful" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Build artifacts are available in the Actions artifacts for this workflow run." >> $GITHUB_STEP_SUMMARY
+            exit 0
+          else
+            echo "✗ Some builds failed"
+            echo "## ✗ Build Failures" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "See failed jobs above for details." >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
