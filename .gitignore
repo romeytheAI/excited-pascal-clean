@@ -39,3 +39,15 @@ coverage.xml
 
 # Logs
 *.log
+
+# Large binary files and directories
+*.zip
+*.exe
+*.dll
+*.so
+playwright_browsers/
+python_embed/
+python-embed.zip
+*.tar.gz
+*.7z
+*.rar
