@@ -27,14 +27,14 @@ def setup_database():
     """Initializes the database schema once for the test module."""
     if os.path.exists(test_db_path):
         try: os.unlink(test_db_path)
-        except Exception: pass
+        except Exception as e: print(f"Unable to delete test db: {e}")
     init_db()
     yield
     # Clean up DB file after module finish
     SessionLocal().close()
     if os.path.exists(test_db_path):
         try: os.unlink(test_db_path)
-        except Exception: pass
+        except Exception as e: print(f"Unable to delete test db: {e}")
 
 @pytest.fixture(autouse=True)
 def clean_tables():

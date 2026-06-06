@@ -7,7 +7,7 @@ from dashboard.app import get_custom_stages, get_dlq_stats, fetch_leads, check_p
 
 # Mock Streamlit session state and elements
 class MockSessionState(dict):
-    pass
+    """Mock implementation of Streamlit session state for testing."""
 
 @pytest.fixture(autouse=True)
 def mock_streamlit():

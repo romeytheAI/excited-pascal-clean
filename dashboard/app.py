@@ -930,7 +930,7 @@ def main():
                         for file in os.listdir(SPOOL_DIR):
                             if file.endswith(".pdf"):
                                 try: os.remove(os.path.join(SPOOL_DIR, file))
-                                except Exception: pass
+                                except Exception as e: print(f"[Cleanup] Failed to remove spool file {file}: {e}")
                     st.success("Successfully wiped database and spool directory!")
                     time.sleep(2)
                     st.rerun()
