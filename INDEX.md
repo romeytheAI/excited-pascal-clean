@@ -60,6 +60,7 @@
 | `db/session.py` | Session Local builder and SQLite initialization engine | `SQLAlchemy` | ✅ |
 | `db/models.py` | Database tables (leads, settings, dead_letter_queue, users) | `db/session.py` | ✅ |
 | `db/auth.py` | PBKDF2 password hashing, comparison secure helpers, and default admin seeder | `db/models.py` | ✅ |
+| `db/legal_knowledge.py` | Local database of Ohio-specific laws, precedents, and county verdict stats | — | ✅ |
 
 ---
 
@@ -82,6 +83,7 @@
 | `processing/triage.py` | Case triage value scoring and validation checks | `db/` | ✅ |
 | `processing/router.py` | CallRail V3 outbound SMS routing client and Dead Letter Queue router | `db/` | ✅ |
 | `processing/cron_jobs.py` | Automatic background cron jobs for retrying DLQ failures | `db/`, `processing/router.py` | ✅ |
+| `processing/legal_workflow.py` | Multi-state parallel coordinator for state-specific legal code analysis | `db/` | ✅ |
 
 ---
 
@@ -95,3 +97,4 @@
 | `tests/test_auth.py` | Password hash values, secure comparisons, and default administrative database seeding | 100% | ✅ |
 | `tests/test_models.py` | SQLAlchemy database table declarations and CRUD queries | 100% | ✅ |
 | `tests/test_scraper.py` | Playwright browser setups, proxy url overrides, solve captcha mockers, and fallbacks | 100% | ✅ |
+| `tests/test_playwright_dashboard.py` | Playwright E2E browser tests for login, user accounts, and role permissions | 100% | ✅ |

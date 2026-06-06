@@ -561,7 +561,15 @@ def main():
                             df_stats["Average Payout"] = df_stats["average_payout"].apply(lambda x: f"${x:,}")
                             df_stats = df_stats.drop(columns=["average_payout"])
                             df_stats.columns = ["Year", "Plaintiff Verdicts %", "Defense Verdicts %", "Avg Settlement"]
-                            st.dataframe(df_stats.set_index("Year"), use_container_width=True)
+                            
+                            # Custom markdown table to bypass pyarrow requirement
+                            md_lines = [
+                                "| Year | Plaintiff Verdicts % | Defense Verdicts % | Avg Settlement |",
+                                "| :--- | :---: | :---: | :--- |"
+                            ]
+                            for _, row in df_stats.iterrows():
+                                md_lines.append(f"| {row['Year']} | {row['Plaintiff Verdicts %']}% | {row['Defense Verdicts %']}% | {row['Avg Settlement']} |")
+                            st.markdown("\n".join(md_lines))
 
                         # OSINT Public Records & Social Discovery
                         st.markdown("---")
@@ -1056,11 +1064,22 @@ def main():
                         pickable=True,
                         auto_highlight=True,
                     )
-                    st.pydeck_chart(pdk.Deck(
-                        layers=[layer],
-                        initial_view_state=view_state,
-                        tooltip={"text": "County: {county}\nLeads: {leads_count}\nPipeline Value: ${total_value:,}"}
-                    ))
+                    try:
+                        st.pydeck_chart(pdk.Deck(
+                            layers=[layer],
+                            initial_view_state=view_state,
+                            tooltip={"text": "County: {county}\nLeads: {leads_count}\nPipeline Value: ${total_value:,}"}
+                        ))
+                    except Exception:
+                        # Fallback for systems without pyarrow (like Windows ARM64)
+                        st.info("🗺️ County Lead Value Metrics:")
+                        md_map = [
+                            "| County | Leads Count | Total Pipeline Value |",
+                            "| :--- | :---: | :--- |"
+                        ]
+                        for item in map_data:
+                            md_map.append(f"| {item['county']} | {item['leads_count']} | ${item['total_value']:,} |")
+                        st.markdown("\n".join(md_map))
                 else:
                     st.caption("No coordinates mapped for counties in database.")
     
@@ -1084,7 +1103,14 @@ def main():
                 val_df = pd.DataFrame({"Valuation Tier": val_labels, "Leads Count": val_counts})
                 with cols_charts[0]:
                     st.markdown("#### Case Valuation Tier Distribution")
-                    st.bar_chart(val_df.set_index("Valuation Tier"))
+                    try:
+                        st.bar_chart(val_df.set_index("Valuation Tier"))
+                    except Exception:
+                        # Fallback for systems without pyarrow
+                        total_leads = sum(val_counts)
+                        for label, count in zip(val_labels, val_counts):
+                            st.write(f"**{label}**: {count} leads")
+                            st.progress(count / total_leads if total_leads > 0 else 0)
     
                 # Chart 2: Pipeline Conversion Funnel
                 funnel_stages = ["New Lead", "Contacted", "Consultation Scheduled", "Retained", "Closed"]
@@ -1092,7 +1118,14 @@ def main():
                 funnel_df = pd.DataFrame({"Pipeline Stage": funnel_stages, "Leads Count": funnel_counts})
                 with cols_charts[1]:
                     st.markdown("#### Conversion Funnel Stage Distribution")
-                    st.bar_chart(funnel_df.set_index("Pipeline Stage"))
+                    try:
+                        st.bar_chart(funnel_df.set_index("Pipeline Stage"))
+                    except Exception:
+                        # Fallback for systems without pyarrow
+                        total_leads = sum(funnel_counts)
+                        for stage, count in zip(funnel_stages, funnel_counts):
+                            st.write(f"**{stage}**: {count} leads")
+                            st.progress(count / total_leads if total_leads > 0 else 0)
     
     # --- TAB 5: Administration (Admin Only) ---
     if "🛠️ Administration" in tab_map:
@@ -1131,8 +1164,14 @@ def main():
                         })
                     
                     if user_data:
-                        import pandas as pd
-                        st.dataframe(pd.DataFrame(user_data), use_container_width=True)
+                        # Custom markdown table to bypass pyarrow requirement
+                        md_lines = [
+                            "| Username | Email | Role | Active | Created At |",
+                            "| :--- | :--- | :--- | :---: | :--- |"
+                        ]
+                        for item in user_data:
+                            md_lines.append(f"| {item['Username']} | {item['Email']} | {item['Role']} | {item['Active']} | {item['Created At']} |")
+                        st.markdown("\n".join(md_lines))
                     else:
                         st.info("No user accounts found.")
                     
@@ -1334,7 +1373,14 @@ def main():
                                     
                         if audit_logs:
                             audit_logs_sorted = sorted(audit_logs, key=lambda x: x["Timestamp"], reverse=True)
-                            st.dataframe(pd.DataFrame(audit_logs_sorted), use_container_width=True)
+                            # Custom markdown table to bypass pyarrow requirement
+                            md_lines = [
+                                "| Lead ID | Timestamp | Operator | Event |",
+                                "| :--- | :--- | :--- | :--- |"
+                            ]
+                            for item in audit_logs_sorted:
+                                md_lines.append(f"| {item['Lead ID']} | {item['Timestamp']} | {item['Operator']} | {item['Event']} |")
+                            st.markdown("\n".join(md_lines))
                         else:
                             st.info("No system activity event logs recorded in notes registry.")
                     finally:

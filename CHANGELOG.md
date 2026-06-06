@@ -4,6 +4,27 @@
 > Format: Date → What changed → Which files → Why.  
 > Agents read this instead of git log.
 
+## [2026-06-06] — Legal Precedent Reports, Parallel Workflow, Premium UI Polish & GitHub MCP Skill
+
+### Added
+- **`db/legal_knowledge.py`**: Local database containing official Ohio statutory rules (ORC 4511.21, ORC 4511.43, etc.), Supreme Court precedents (*Pond v. Leslein*, *State v. Connor*, etc.), and regional county jury verdict statistics.
+- **`processing/legal_workflow.py`**: Parallel batch-processing engine using threads to coordinate multi-state legal rule parsing.
+- **`github-mcp-plugin`**: Plugin declaring the GitHub Model Context Protocol integration, config structures, toolsets, and token guidelines.
+- **`tests/test_playwright_dashboard.py`**: Added Playwright end-to-end integration browser test suite for login, user management, and tab access restrictions.
+
+### Modified
+- **`dashboard/app.py`**:
+  - Restructured permissions so `Operator` has read-only access to the CRM tab and hides administrative controls.
+  - Implemented the **Fault Reasoning & Precedent Report** expander detailing liable codes and regional statistics.
+  - Injected CSS keyframe animations, glassmorphism card containers, and interactive scale transitions.
+  - Fixed startup crash due to local indentation syntax error and defensively initialized `lead = None`.
+  - Removed local `import pandas as pd` statement to fix the `UnboundLocalError` scoping crash.
+  - Replaced `st.dataframe` references with custom Markdown tables to bypass the binary `pyarrow` requirement on Windows ARM64 host.
+- **`ingestion/scraper.py` / `ingestion/pdf_parser.py`**:
+  - Defensive library loading wrapper on `playwright` and `pdfplumber` to raise strict exceptions in Normal Mode and yield mock files only in Demo mode.
+- **`tests/test_crm.py`**:
+  - Added new unit test cases covering legal knowledge analysis and multi-state coordinator batch runs.
+
 ---
 
 ## [2026-06-05] — Administration Version, Dependency Fixing & Test Suite Expansion

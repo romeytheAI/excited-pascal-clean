@@ -388,3 +388,40 @@ def test_user_auth_and_seeding():
         assert verify_password("operatorpwd", fetched.password_hash, fetched.salt) is True
     finally:
         db.close()
+
+def test_legal_knowledge_and_analysis():
+    from db.legal_knowledge import get_legal_analysis, OHIO_STATUTES, OHIO_PRECEDENTS
+    
+    # ACDA / Rear-end case
+    analysis_acda = get_legal_analysis("Franklin", is_commercial=True, injury_severity="A")
+    assert any("ACDA" in code["title"] for code in analysis_acda["applicable_codes"])
+    assert any("Pond v. Leslein" in prec["case"] for prec in analysis_acda["court_precedents"])
+    assert any("Smiddy v. The Wedding Party" in prec["case"] for prec in analysis_acda["court_precedents"])
+    assert "negligence per se" in analysis_acda["fault_reasoning"]["unit_1"]
+    
+    # Intersection / Non-commercial case
+    analysis_yield = get_legal_analysis("Cuyahoga", is_commercial=False, injury_severity="C")
+    assert any("Right-of-Way" in code["title"] for code in analysis_yield["applicable_codes"])
+    assert any("State v. Connor" in prec["case"] for prec in analysis_yield["court_precedents"])
+    assert not any("Smiddy v. The Wedding Party" in prec["case"] for prec in analysis_yield["court_precedents"])
+    assert "failed to yield" in analysis_yield["fault_reasoning"]["unit_1"]
+
+def test_parallel_legal_workflow():
+    from processing.legal_workflow import run_parallel_multi_state_workflow
+    
+    demo_batch = [
+        {"id": "L-TEST-OH", "state": "OH", "county": "Franklin", "crash_type": "rear_end"},
+        {"id": "L-TEST-PA", "state": "PA", "county": "Allegheny", "crash_type": "intersection"}
+    ]
+    
+    results = run_parallel_multi_state_workflow(demo_batch)
+    assert len(results) == 2
+    
+    oh_result = next(r for r in results if r["state"] == "OH")
+    assert "ACDA" in oh_result["applicable_statute"]
+    assert oh_result["status"] == "COMPLETED"
+    
+    pa_result = next(r for r in results if r["state"] == "PA")
+    assert "75 Pa. C.S. 3323" in pa_result["applicable_statute"]
+    assert pa_result["status"] == "COMPLETED"
+
